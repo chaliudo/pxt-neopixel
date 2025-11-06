@@ -41,12 +41,13 @@ enum NeoPixelMode {
  */
 //% weight=5 color=#2699BF icon="\uf110"
 namespace neopixel {
-    /**
-     * A NeoPixel strip
-     */
     //% shim=sendBufferAsm
     function sendBuffer(buf: Buffer, pin: DigitalPin) {
     }
+
+    /**
+     * A NeoPixel strip
+     */
     export class Strip {
         buf: Buffer;
         pin: DigitalPin;
@@ -56,6 +57,8 @@ namespace neopixel {
         _length: number; // number of LEDs
         _mode: NeoPixelMode;
         _matrixWidth: number; // number of leds in a matrix - if any
+        _matrixChain: number; // the connection type of matrix chain
+        _matrixRotation: number; // the rotation type of matrix
 
         /**
          * Shows all LEDs to a given color (range 0-255 for r, g, b). 
@@ -190,13 +193,17 @@ namespace neopixel {
         /**
          * Sets the number of pixels in a matrix shaped strip
          * @param width number of pixels in a row
+	 * @param rotation type of matrix
+	 * @param chain type of matrix
          */
-        //% blockId=neopixel_set_matrix_width block="%strip|set matrix width %width"
+        //% blockId=neopixel_set_matrix_width block="%strip|set matrix width %width|rotation %rotation|chain %chain"
         //% blockGap=8
         //% weight=5
         //% parts="neopixel" advanced=true
-        setMatrixWidth(width: number) {
+        setMatrixWidth(width: number, rotation: number, chain: number) {
             this._matrixWidth = Math.min(this._length, width >> 0);
+            this._matrixRotation = rotation >> 0;
+            this._matrixChain = chain >> 0;
         }
 
         /**
@@ -215,11 +222,26 @@ namespace neopixel {
             y = y >> 0;
             rgb = rgb >> 0;
             const cols = Math.idiv(this._length, this._matrixWidth);
+
+            if (this._matrixRotation == 1) {
+                let t = y;
+                y = x;
+                x = t;
+            } else if (this._matrixRotation == 2) {
+                x = this._matrixWidth - x - 1;
+            }
+
+
+            // here be the physical mapping
+            if (this._matrixChain == 1 && y % 2 == 1) {
+                x = this._matrixWidth - x - 1;
+            }
             if (x < 0 || x >= this._matrixWidth || y < 0 || y >= cols) return;
+
             let i = x + y * this._matrixWidth;
             this.setPixelColor(i, rgb);
         }
-        
+
         /**
          * For NeoPixels with RGB+W LEDs, set the white LED brightness. This only works for RGB+W NeoPixels.
          * @param pixeloffset position of the LED in the strip
@@ -229,13 +251,14 @@ namespace neopixel {
         //% blockGap=8
         //% weight=80
         //% parts="neopixel" advanced=true
-        setPixelWhiteLED(pixeloffset: number, white: number): void {            
+        setPixelWhiteLED(pixeloffset: number, white: number): void {
             if (this._mode === NeoPixelMode.RGBW) {
                 this.setPixelW(pixeloffset >> 0, white >> 0);
             }
         }
 
-        /** 
+
+        /**
          * Send all the changes to the strip.
          */
         //% blockId="neopixel_show" block="%strip|show" blockGap=8
@@ -295,6 +318,7 @@ namespace neopixel {
                 const br = k > mid
                     ? Math.idiv(255 * (this._length - 1 - k) * (this._length - 1 - k), (mid * mid))
                     : Math.idiv(255 * k * k, (mid * mid));
+                serial.writeLine(k + ":" + br);
                 const r = (buf[ledoffset + 0] * br) >> 8; buf[ledoffset + 0] = r;
                 const g = (buf[ledoffset + 1] * br) >> 8; buf[ledoffset + 1] = g;
                 const b = (buf[ledoffset + 2] * br) >> 8; buf[ledoffset + 2] = b;
@@ -485,7 +509,7 @@ namespace neopixel {
         strip._length = numleds;
         strip._mode = mode;
         strip._matrixWidth = 0;
-        strip.setBrightness(128)
+        strip.setBrightness(255)
         strip.setPin(pin)
         return strip;
     }
@@ -540,7 +564,7 @@ namespace neopixel {
         h = Math.round(h);
         s = Math.round(s);
         l = Math.round(l);
-        
+
         h = h % 360;
         s = Math.clamp(0, 99, s);
         l = Math.clamp(0, 99, l);
